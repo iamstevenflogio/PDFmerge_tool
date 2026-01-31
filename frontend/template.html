@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF Tools</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8f9fa; color: #1a1a2e; min-height: 100vh; }
+:root { --accent: #4f46e5; --accent-hover: #4338ca; --danger: #dc2626; --success: #16a34a; --warning: #d97706; --border: #e2e8f0; --bg: #ffffff; --bg-secondary: #f1f5f9; --text: #1e293b; --text-muted: #64748b; }
+
+/* Header */
+.header { background: var(--bg); border-bottom: 1px solid var(--border); padding: 24px 32px 0; }
+.header h1 { font-size: 28px; font-weight: 700; color: var(--text); }
+.header p { font-size: 14px; color: var(--text-muted); margin-top: 4px; margin-bottom: 16px; }
+
+/* Tabs */
+.tab-bar { display: flex; gap: 0; border-bottom: none; }
+.tab-btn { padding: 10px 24px; font-size: 14px; font-weight: 500; background: none; border: 1px solid transparent; border-bottom: 2px solid transparent; cursor: pointer; color: var(--text-muted); transition: all 0.15s; border-radius: 6px 6px 0 0; }
+.tab-btn:hover { color: var(--text); background: var(--bg-secondary); }
+.tab-btn.active { color: var(--accent); border-color: var(--border); border-bottom-color: var(--bg); background: var(--bg); margin-bottom: -1px; }
+
+/* Main */
+.main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* Drop zone */
+.drop-zone { border: 2px dashed var(--border); border-radius: 12px; padding: 48px 24px; text-align: center; cursor: pointer; transition: all 0.2s; background: var(--bg); }
+.drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: #eef2ff; }
+.drop-zone p { font-size: 16px; color: var(--text-muted); }
+.drop-zone p strong { color: var(--text); }
+.drop-zone input[type="file"] { display: none; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid transparent; transition: all 0.15s; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-secondary { background: var(--bg); color: var(--text); border-color: var(--border); }
+.btn-secondary:hover:not(:disabled) { background: var(--bg-secondary); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #b91c1c; }
+.btn-sm { padding: 6px 12px; font-size: 13px; }
+.btn-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+/* Thumbnail grid */
+.thumb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; margin-top: 16px; }
+.thumb-item { position: relative; background: var(--bg); border: 2px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer; transition: all 0.15s; }
+.thumb-item:hover { border-color: var(--accent); }
+.thumb-item.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(79,70,229,0.3); }
+.thumb-item.removed { opacity: 0.4; }
+.thumb-item.removed::after { content: '\00d7'; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 48px; color: var(--danger); font-weight: 700; pointer-events: none; }
+.thumb-canvas-wrap { width: 100%; aspect-ratio: 210/297; background: #e2e8f0; display: flex; align-items: center; justify-content: center; overflow: hidden; transition: transform 0.25s ease; }
+.thumb-canvas-wrap canvas { max-width: 100%; max-height: 100%; display: block; }
+.thumb-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 13px; }
+.thumb-label { padding: 6px 8px; font-size: 12px; text-align: center; color: var(--text-muted); border-top: 1px solid var(--border); background: var(--bg); }
+.thumb-rotation { display: inline-block; font-size: 11px; color: var(--accent); margin-left: 4px; }
+
+/* Merge file list */
+.file-list { margin-top: 16px; }
+.file-item { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; overflow: hidden; transition: box-shadow 0.15s; }
+.file-item.dragging { opacity: 0.5; }
+.file-item.drag-over { box-shadow: 0 -2px 0 0 var(--accent); }
+.file-header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: grab; }
+.file-header:active { cursor: grabbing; }
+.drag-handle { color: var(--text-muted); font-size: 18px; user-select: none; }
+.file-name { flex: 1; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-pages { font-size: 13px; color: var(--text-muted); }
+.file-expand { background: none; border: none; cursor: pointer; font-size: 16px; color: var(--text-muted); padding: 4px; transition: transform 0.2s; }
+.file-expand.open { transform: rotate(180deg); }
+.file-remove { background: none; border: none; cursor: pointer; font-size: 18px; color: var(--danger); padding: 4px; }
+.file-thumbs { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); overflow-x: auto; background: var(--bg-secondary); }
+.file-thumbs canvas { height: 120px; border-radius: 4px; border: 1px solid var(--border); flex-shrink: 0; }
+.file-thumbs-row { display: none; }
+.file-thumbs-row.open { display: block; }
+
+/* Input */
+input[type="text"], input[type="number"] { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; outline: none; transition: border-color 0.15s; }
+input[type="text"]:focus, input[type="number"]:focus { border-color: var(--accent); }
+
+/* Toggle group */
+.toggle-group { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-top: 16px; }
+.toggle-btn { padding: 8px 16px; font-size: 13px; border: none; background: var(--bg); cursor: pointer; color: var(--text-muted); font-weight: 500; }
+.toggle-btn.active { background: var(--accent); color: #fff; }
+
+/* Status bar */
+.status-bar { margin-top: 16px; padding: 12px 16px; background: var(--bg-secondary); border-radius: 8px; font-size: 14px; color: var(--text-muted); }
+
+/* Loading overlay */
+.loading-overlay { display: none; position: fixed; inset: 0; background: rgba(255,255,255,0.8); z-index: 1000; align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
+.loading-overlay.visible { display: flex; }
+.spinner { width: 40px; height: 40px; border: 4px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-size: 14px; color: var(--text-muted); }
+
+/* Toast */
+.toast-area { position: fixed; bottom: 24px; right: 24px; z-index: 1100; display: flex; flex-direction: column; gap: 8px; }
+.toast { padding: 12px 20px; border-radius: 8px; font-size: 14px; color: #fff; animation: toastIn 0.3s ease; min-width: 250px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+.toast.error { background: var(--danger); }
+.toast.success { background: var(--success); }
+.toast.warning { background: var(--warning); }
+@keyframes toastIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Section spacing */
+.section-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.output-name { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.output-name label { font-size: 14px; color: var(--text-muted); white-space: nowrap; }
+.output-name input { width: 260px; }
+
+/* Page range input */
+.range-input-wrap { margin-top: 12px; display: none; }
+.range-input-wrap.visible { display: block; }
+.range-input-wrap input { width: 100%; max-width: 400px; }
+.range-input-wrap .hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+/* Rotate visual */
+.thumb-item .rotation-overlay { transition: transform 0.25s ease; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>PDF Tools</h1>
+  <p>All processing happens in your browser -- your files never leave your device.</p>
+  <div class="tab-bar">
+    <button class="tab-btn active" data-tab="merge">Merge</button>
+    <button class="tab-btn" data-tab="split">Split</button>
+    <button class="tab-btn" data-tab="rotate">Rotate</button>
+    <button class="tab-btn" data-tab="remove">Remove Pages</button>
+  </div>
+</div>
+
+<div class="main">
+  <!-- MERGE PANEL -->
+  <div class="panel active" id="panel-merge">
+    <div class="drop-zone" id="merge-drop">
+      <input type="file" accept=".pdf,application/pdf" multiple id="merge-file-input">
+      <p><strong>Drop PDF files here</strong> or click to browse</p>
+      <p style="font-size:13px; margin-top:8px;">You can add multiple files</p>
+    </div>
+    <div class="file-list" id="merge-file-list"></div>
+    <div id="merge-controls" style="display:none;">
+      <div class="btn-group">
+        <button class="btn btn-secondary btn-sm" id="merge-add-more">+ Add more files</button>
+        <button class="btn btn-secondary btn-sm btn-danger" id="merge-clear">Clear all</button>
+      </div>
+      <div class="output-name">
+        <label>Output filename:</label>
+        <input type="text" id="merge-output-name" value="merged.pdf">
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="merge-download" disabled>Merge &amp; Download</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SPLIT PANEL -->
+  <div class="panel" id="panel-split">
+    <div class="drop-zone" id="split-drop">
+      <input type="file" accept=".pdf,application/pdf" id="split-file-input">
+      <p><strong>Drop a PDF file here</strong> or click to browse</p>
+    </div>
+    <div id="split-content" style="display:none;">
+      <div class="section-row">
+        <span style="font-size:14px; color:var(--text-muted);" id="split-info"></span>
+        <button class="btn btn-secondary btn-sm btn-danger" id="split-clear">Start over</button>
+      </div>
+      <div class="toggle-group">
+        <button class="toggle-btn active" data-mode="select">Select pages</button>
+        <button class="toggle-btn" data-mode="range">Page ranges</button>
+      </div>
+      <div class="range-input-wrap" id="split-range-wrap">
+        <input type="text" id="split-range-input" placeholder="e.g. 1-3, 5, 8-10">
+        <div class="hint">Comma-separated page numbers or ranges</div>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-secondary btn-sm" id="split-select-all">Select All</button>
+        <button class="btn btn-secondary btn-sm" id="split-deselect-all">Deselect All</button>
+      </div>
+      <div class="thumb-grid" id="split-thumbs"></div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="split-download">Split &amp; Download</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROTATE PANEL -->
+  <div class="panel" id="panel-rotate">
+    <div class="drop-zone" id="rotate-drop">
+      <input type="file" accept=".pdf,application/pdf" id="rotate-file-input">
+      <p><strong>Drop a PDF file here</strong> or click to browse</p>
+    </div>
+    <div id="rotate-content" style="display:none;">
+      <div class="section-row">
+        <span style="font-size:14px; color:var(--text-muted);" id="rotate-info"></span>
+        <button class="btn btn-secondary btn-sm btn-danger" id="rotate-clear">Start over</button>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-secondary btn-sm" id="rotate-all-cw">Rotate All 90 CW</button>
+        <button class="btn btn-secondary btn-sm" id="rotate-all-ccw">Rotate All 90 CCW</button>
+        <button class="btn btn-secondary btn-sm" id="rotate-all-180">Rotate All 180</button>
+        <button class="btn btn-secondary btn-sm" id="rotate-reset-all">Reset All</button>
+      </div>
+      <div class="thumb-grid" id="rotate-thumbs"></div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="rotate-download">Apply &amp; Download</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- REMOVE PAGES PANEL -->
+  <div class="panel" id="panel-remove">
+    <div class="drop-zone" id="remove-drop">
+      <input type="file" accept=".pdf,application/pdf" id="remove-file-input">
+      <p><strong>Drop a PDF file here</strong> or click to browse</p>
+    </div>
+    <div id="remove-content" style="display:none;">
+      <div class="section-row">
+        <span style="font-size:14px; color:var(--text-muted);" id="remove-info"></span>
+        <button class="btn btn-secondary btn-sm btn-danger" id="remove-clear">Start over</button>
+      </div>
+      <div class="status-bar" id="remove-status">Keeping all pages</div>
+      <div class="thumb-grid" id="remove-thumbs"></div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="remove-download">Download</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="loading-text">Processing...</div>
+</div>
+
+<!-- Toast area -->
+<div class="toast-area" id="toast-area"></div>
+
+<!-- Libraries -->
+<script>/* INLINE: pdf-lib.min.js */</script>
+<script>/* INLINE: jszip.min.js */</script>
+<script>/* INLINE: pdf.min.js */</script>
+<script>
+// pdf.js worker as blob URL (base64 encoded to avoid escaping issues)
+const pdfWorkerB64 = "/* INLINE: pdf.worker.min.js */";
+const pdfWorkerBin = atob(pdfWorkerB64);
+const pdfWorkerBlob = new Blob([pdfWorkerBin], { type: 'application/javascript' });
+pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(pdfWorkerBlob);
+</script>
+
+<!-- Application Script -->
+<script>
+(function() {
+  'use strict';
+
+  // ===================== UTILITIES =====================
+
+  function showToast(message, type) {
+    type = type || 'success';
+    const area = document.getElementById('toast-area');
+    const t = document.createElement('div');
+    t.className = 'toast ' + type;
+    t.textContent = message;
+    area.appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.3s'; setTimeout(() => t.remove(), 300); }, 3500);
+  }
+
+  function showLoading(text) {
+    const ol = document.getElementById('loading-overlay');
+    ol.classList.add('visible');
+    if (text) ol.querySelector('.loading-text').textContent = text;
+  }
+  function hideLoading() {
+    document.getElementById('loading-overlay').classList.remove('visible');
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 100);
+  }
+
+  async function downloadZip(entries) {
+    const zip = new JSZip();
+    for (const e of entries) zip.file(e.name, e.data);
+    const blob = await zip.generateAsync({ type: 'blob' });
+    downloadBlob(blob, 'split_pages.zip');
+  }
+
+  async function loadPdfFile(file) {
+    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+      throw new Error('Not a PDF file: ' + file.name);
+    }
+    if (file.size > 100 * 1024 * 1024) {
+      showToast('Large file (' + Math.round(file.size / 1024 / 1024) + 'MB). Processing may be slow.', 'warning');
+    }
+    const arrayBuffer = await file.arrayBuffer();
+    let pdfLibDoc;
+    try {
+      pdfLibDoc = await PDFLib.PDFDocument.load(arrayBuffer, { ignoreEncryption: false });
+    } catch (e) {
+      if (e.message && e.message.includes('encrypted')) throw new Error('PDF is encrypted: ' + file.name);
+      throw new Error('Failed to load PDF: ' + file.name + '. ' + e.message);
+    }
+    let pdfJsDoc;
+    try {
+      pdfJsDoc = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+    } catch (e) {
+      throw new Error('Failed to parse PDF: ' + file.name);
+    }
+    return { pdfLibDoc, pdfJsDoc, name: file.name, pageCount: pdfLibDoc.getPageCount(), arrayBuffer };
+  }
+
+  function renderThumbnail(pdfJsPage, canvas, maxWidth) {
+    maxWidth = maxWidth || 150;
+    const vp = pdfJsPage.getViewport({ scale: 1 });
+    const scale = maxWidth / vp.width;
+    const viewport = pdfJsPage.getViewport({ scale });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext('2d');
+    return pdfJsPage.render({ canvasContext: ctx, viewport }).promise;
+  }
+
+  // ===================== DROP ZONE SETUP =====================
+
+  function setupDropZone(dropEl, fileInput, onFiles, multiple) {
+    // Prevent default on body
+    document.addEventListener('dragover', e => e.preventDefault());
+    document.addEventListener('drop', e => e.preventDefault());
+
+    dropEl.addEventListener('click', () => fileInput.click());
+    dropEl.addEventListener('dragover', e => { e.preventDefault(); dropEl.classList.add('dragover'); });
+    dropEl.addEventListener('dragleave', () => dropEl.classList.remove('dragover'));
+    dropEl.addEventListener('drop', e => {
+      e.preventDefault(); e.stopPropagation();
+      dropEl.classList.remove('dragover');
+      const files = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      if (files.length === 0) { showToast('Please drop PDF files only.', 'error'); return; }
+      onFiles(multiple ? files : [files[0]]);
+    });
+    fileInput.addEventListener('change', () => {
+      const files = Array.from(fileInput.files);
+      if (files.length) onFiles(multiple ? files : [files[0]]);
+      fileInput.value = '';
+    });
+  }
+
+  // ===================== LAZY THUMBNAILS =====================
+
+  const thumbObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        const el = entry.target;
+        const renderFn = el._renderThumb;
+        if (renderFn && !el._rendered) {
+          el._rendered = true;
+          renderFn();
+        }
+        thumbObserver.unobserve(el);
+      }
+    }
+  }, { rootMargin: '200px' });
+
+  function createThumbItem(pageNum, renderFn) {
+    const item = document.createElement('div');
+    item.className = 'thumb-item';
+    const wrap = document.createElement('div');
+    wrap.className = 'thumb-canvas-wrap';
+    const placeholder = document.createElement('div');
+    placeholder.className = 'thumb-placeholder';
+    placeholder.textContent = 'Page ' + pageNum;
+    wrap.appendChild(placeholder);
+    const label = document.createElement('div');
+    label.className = 'thumb-label';
+    label.textContent = 'Page ' + pageNum;
+    item.appendChild(wrap);
+    item.appendChild(label);
+    item._canvasWrap = wrap;
+    item._label = label;
+    item._pageNum = pageNum;
+
+    wrap._renderThumb = () => {
+      const canvas = document.createElement('canvas');
+      renderFn(canvas).then(() => {
+        wrap.innerHTML = '';
+        wrap.appendChild(canvas);
+      }).catch(() => {});
+    };
+    thumbObserver.observe(wrap);
+    return item;
+  }
+
+  // ===================== TAB SWITCHING =====================
+
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  const panels = document.querySelectorAll('.panel');
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabBtns.forEach(b => b.classList.remove('active'));
+      panels.forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // ===================== MERGE TOOL =====================
+  (function() {
+    const mergeFiles = []; // {file, pdfData, id}
+    let mergeIdCounter = 0;
+    const dropEl = document.getElementById('merge-drop');
+    const fileInput = document.getElementById('merge-file-input');
+    const fileListEl = document.getElementById('merge-file-list');
+    const controlsEl = document.getElementById('merge-controls');
+    const downloadBtn = document.getElementById('merge-download');
+    const addMoreBtn = document.getElementById('merge-add-more');
+    const clearBtn = document.getElementById('merge-clear');
+    const outputNameInput = document.getElementById('merge-output-name');
+
+    setupDropZone(dropEl, fileInput, addFiles, true);
+    addMoreBtn.addEventListener('click', () => fileInput.click());
+    clearBtn.addEventListener('click', clearMerge);
+    downloadBtn.addEventListener('click', doMerge);
+
+    async function addFiles(files) {
+      showLoading('Loading files...');
+      for (const f of files) {
+        try {
+          const data = await loadPdfFile(f);
+          mergeFiles.push({ file: f, pdfData: data, id: ++mergeIdCounter });
+        } catch (e) {
+          showToast(e.message, 'error');
+        }
+      }
+      hideLoading();
+      renderMergeList();
+    }
+
+    function clearMerge() {
+      mergeFiles.length = 0;
+      renderMergeList();
+    }
+
+    function renderMergeList() {
+      fileListEl.innerHTML = '';
+      if (mergeFiles.length === 0) {
+        controlsEl.style.display = 'none';
+        dropEl.style.display = '';
+        downloadBtn.disabled = true;
+        return;
+      }
+      dropEl.style.display = 'none';
+      controlsEl.style.display = '';
+      downloadBtn.disabled = false;
+
+      mergeFiles.forEach((mf, idx) => {
+        const item = document.createElement('div');
+        item.className = 'file-item';
+        item.draggable = true;
+        item.dataset.idx = idx;
+
+        const header = document.createElement('div');
+        header.className = 'file-header';
+
+        const handle = document.createElement('span');
+        handle.className = 'drag-handle';
+        handle.innerHTML = '&#9776;';
+
+        const name = document.createElement('span');
+        name.className = 'file-name';
+        name.textContent = mf.pdfData.name;
+
+        const pages = document.createElement('span');
+        pages.className = 'file-pages';
+        pages.textContent = mf.pdfData.pageCount + ' page' + (mf.pdfData.pageCount !== 1 ? 's' : '');
+
+        const expandBtn = document.createElement('button');
+        expandBtn.className = 'file-expand';
+        expandBtn.innerHTML = '&#9660;';
+
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'file-remove';
+        removeBtn.innerHTML = '&times;';
+        removeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          mergeFiles.splice(idx, 1);
+          renderMergeList();
+        });
+
+        header.appendChild(handle);
+        header.appendChild(name);
+        header.appendChild(pages);
+        header.appendChild(expandBtn);
+        header.appendChild(removeBtn);
+
+        const thumbsRow = document.createElement('div');
+        thumbsRow.className = 'file-thumbs-row';
+        const thumbsInner = document.createElement('div');
+        thumbsInner.className = 'file-thumbs';
+        thumbsRow.appendChild(thumbsInner);
+
+        expandBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isOpen = thumbsRow.classList.toggle('open');
+          expandBtn.classList.toggle('open', isOpen);
+          if (isOpen && thumbsInner.children.length === 0) {
+            renderMergeThumbs(mf, thumbsInner);
+          }
+        });
+
+        item.appendChild(header);
+        item.appendChild(thumbsRow);
+        fileListEl.appendChild(item);
+
+        // Drag and drop reorder
+        item.addEventListener('dragstart', e => {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', idx);
+          item.classList.add('dragging');
+        });
+        item.addEventListener('dragend', () => item.classList.remove('dragging'));
+        item.addEventListener('dragover', e => { e.preventDefault(); item.classList.add('drag-over'); });
+        item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+        item.addEventListener('drop', e => {
+          e.preventDefault();
+          item.classList.remove('drag-over');
+          const fromIdx = parseInt(e.dataTransfer.getData('text/plain'));
+          const toIdx = parseInt(item.dataset.idx);
+          if (fromIdx !== toIdx) {
+            const [moved] = mergeFiles.splice(fromIdx, 1);
+            mergeFiles.splice(toIdx, 0, moved);
+            renderMergeList();
+          }
+        });
+      });
+    }
+
+    async function renderMergeThumbs(mf, container) {
+      const pdfJsDoc = mf.pdfData.pdfJsDoc;
+      for (let i = 1; i <= mf.pdfData.pageCount; i++) {
+        const canvas = document.createElement('canvas');
+        container.appendChild(canvas);
+        try {
+          const page = await pdfJsDoc.getPage(i);
+          await renderThumbnail(page, canvas, 120);
+        } catch(e) { /* skip */ }
+      }
+    }
+
+    async function doMerge() {
+      if (mergeFiles.length === 0) return;
+      showLoading('Merging PDFs...');
+      downloadBtn.disabled = true;
+      try {
+        const merged = await PDFLib.PDFDocument.create();
+        for (const mf of mergeFiles) {
+          const src = await PDFLib.PDFDocument.load(mf.pdfData.arrayBuffer);
+          const indices = Array.from({ length: src.getPageCount() }, (_, i) => i);
+          const pages = await merged.copyPages(src, indices);
+          pages.forEach(p => merged.addPage(p));
+        }
+        const bytes = await merged.save();
+        let outName = outputNameInput.value.trim() || 'merged.pdf';
+        if (!outName.toLowerCase().endsWith('.pdf')) outName += '.pdf';
+        downloadBlob(new Blob([bytes], { type: 'application/pdf' }), outName);
+        showToast('Merge complete!', 'success');
+      } catch (e) {
+        showToast('Merge failed: ' + e.message, 'error');
+      }
+      downloadBtn.disabled = false;
+      hideLoading();
+    }
+  })();
+
+  // ===================== SPLIT TOOL =====================
+  (function() {
+    let splitData = null; // {pdfData, selections: Set}
+    let splitMode = 'select'; // 'select' or 'range'
+    const dropEl = document.getElementById('split-drop');
+    const fileInput = document.getElementById('split-file-input');
+    const contentEl = document.getElementById('split-content');
+    const infoEl = document.getElementById('split-info');
+    const thumbsEl = document.getElementById('split-thumbs');
+    const clearBtn = document.getElementById('split-clear');
+    const selectAllBtn = document.getElementById('split-select-all');
+    const deselectAllBtn = document.getElementById('split-deselect-all');
+    const downloadBtn = document.getElementById('split-download');
+    const rangeWrap = document.getElementById('split-range-wrap');
+    const rangeInput = document.getElementById('split-range-input');
+    const toggleBtns = document.querySelectorAll('#panel-split .toggle-btn');
+
+    setupDropZone(dropEl, fileInput, files => loadSplit(files[0]), false);
+    clearBtn.addEventListener('click', clearSplit);
+    selectAllBtn.addEventListener('click', () => { if (!splitData) return; for (let i = 1; i <= splitData.pdfData.pageCount; i++) splitData.selections.add(i); updateSplitVisuals(); });
+    deselectAllBtn.addEventListener('click', () => { if (!splitData) return; splitData.selections.clear(); updateSplitVisuals(); });
+    downloadBtn.addEventListener('click', doSplit);
+
+    toggleBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        toggleBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        splitMode = btn.dataset.mode;
+        rangeWrap.classList.toggle('visible', splitMode === 'range');
+      });
+    });
+
+    async function loadSplit(file) {
+      showLoading('Loading PDF...');
+      try {
+        const pdfData = await loadPdfFile(file);
+        splitData = { pdfData, selections: new Set() };
+        dropEl.style.display = 'none';
+        contentEl.style.display = '';
+        infoEl.textContent = pdfData.name + ' - ' + pdfData.pageCount + ' pages';
+        renderSplitThumbs();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+      hideLoading();
+    }
+
+    function clearSplit() {
+      splitData = null;
+      thumbsEl.innerHTML = '';
+      contentEl.style.display = 'none';
+      dropEl.style.display = '';
+    }
+
+    function renderSplitThumbs() {
+      thumbsEl.innerHTML = '';
+      if (!splitData) return;
+      const pc = splitData.pdfData.pageCount;
+      for (let i = 1; i <= pc; i++) {
+        const pageNum = i;
+        const item = createThumbItem(pageNum, (canvas) => {
+          return splitData.pdfData.pdfJsDoc.getPage(pageNum).then(page => renderThumbnail(page, canvas));
+        });
+        item.addEventListener('click', () => {
+          if (splitMode !== 'select') return;
+          if (splitData.selections.has(pageNum)) splitData.selections.delete(pageNum);
+          else splitData.selections.add(pageNum);
+          updateSplitVisuals();
+        });
+        item.dataset.page = pageNum;
+        thumbsEl.appendChild(item);
+      }
+    }
+
+    function updateSplitVisuals() {
+      thumbsEl.querySelectorAll('.thumb-item').forEach(item => {
+        const p = parseInt(item.dataset.page);
+        item.classList.toggle('selected', splitData.selections.has(p));
+      });
+    }
+
+    function parseRanges(text, max) {
+      const pages = new Set();
+      const parts = text.split(',');
+      for (let part of parts) {
+        part = part.trim();
+        if (!part) continue;
+        const match = part.match(/^(\d+)\s*-\s*(\d+)$/);
+        if (match) {
+          const start = Math.max(1, parseInt(match[1]));
+          const end = Math.min(max, parseInt(match[2]));
+          for (let i = start; i <= end; i++) pages.add(i);
+        } else {
+          const n = parseInt(part);
+          if (n >= 1 && n <= max) pages.add(n);
+        }
+      }
+      return pages;
+    }
+
+    function getSelectedPages() {
+      if (splitMode === 'range') return parseRanges(rangeInput.value, splitData.pdfData.pageCount);
+      return new Set(splitData.selections);
+    }
+
+    async function doSplit() {
+      if (!splitData) return;
+      const pages = getSelectedPages();
+      if (pages.size === 0) { showToast('No pages selected.', 'error'); return; }
+      showLoading('Splitting PDF...');
+      downloadBtn.disabled = true;
+      try {
+        const sorted = Array.from(pages).sort((a, b) => a - b);
+        // Group into contiguous ranges
+        const ranges = [];
+        let start = sorted[0], end = sorted[0];
+        for (let i = 1; i < sorted.length; i++) {
+          if (sorted[i] === end + 1) { end = sorted[i]; }
+          else { ranges.push([start, end]); start = sorted[i]; end = sorted[i]; }
+        }
+        ranges.push([start, end]);
+
+        const entries = [];
+        for (const [s, e] of ranges) {
+          const newDoc = await PDFLib.PDFDocument.create();
+          const src = await PDFLib.PDFDocument.load(splitData.pdfData.arrayBuffer);
+          const indices = [];
+          for (let i = s; i <= e; i++) indices.push(i - 1);
+          const copiedPages = await newDoc.copyPages(src, indices);
+          copiedPages.forEach(p => newDoc.addPage(p));
+          const bytes = await newDoc.save();
+          const name = s === e ? 'split_page_' + s + '.pdf' : 'split_pages_' + s + '-' + e + '.pdf';
+          entries.push({ name, data: bytes });
+        }
+
+        if (entries.length === 1) {
+          downloadBlob(new Blob([entries[0].data], { type: 'application/pdf' }), entries[0].name);
+        } else {
+          await downloadZip(entries);
+        }
+        showToast('Split complete!', 'success');
+      } catch (e) {
+        showToast('Split failed: ' + e.message, 'error');
+      }
+      downloadBtn.disabled = false;
+      hideLoading();
+    }
+  })();
+
+  // ===================== ROTATE TOOL =====================
+  (function() {
+    let rotateData = null; // {pdfData, rotations: [degrees]}
+    const dropEl = document.getElementById('rotate-drop');
+    const fileInput = document.getElementById('rotate-file-input');
+    const contentEl = document.getElementById('rotate-content');
+    const infoEl = document.getElementById('rotate-info');
+    const thumbsEl = document.getElementById('rotate-thumbs');
+    const clearBtn = document.getElementById('rotate-clear');
+    const downloadBtn = document.getElementById('rotate-download');
+    const cwBtn = document.getElementById('rotate-all-cw');
+    const ccwBtn = document.getElementById('rotate-all-ccw');
+    const r180Btn = document.getElementById('rotate-all-180');
+    const resetBtn = document.getElementById('rotate-reset-all');
+
+    setupDropZone(dropEl, fileInput, files => loadRotate(files[0]), false);
+    clearBtn.addEventListener('click', clearRotate);
+    downloadBtn.addEventListener('click', doRotate);
+    cwBtn.addEventListener('click', () => rotateAll(90));
+    ccwBtn.addEventListener('click', () => rotateAll(-90));
+    r180Btn.addEventListener('click', () => rotateAll(180));
+    resetBtn.addEventListener('click', () => { if (rotateData) { rotateData.rotations.fill(0); updateRotateVisuals(); } });
+
+    async function loadRotate(file) {
+      showLoading('Loading PDF...');
+      try {
+        const pdfData = await loadPdfFile(file);
+        rotateData = { pdfData, rotations: new Array(pdfData.pageCount).fill(0) };
+        dropEl.style.display = 'none';
+        contentEl.style.display = '';
+        infoEl.textContent = pdfData.name + ' - ' + pdfData.pageCount + ' pages';
+        renderRotateThumbs();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+      hideLoading();
+    }
+
+    function clearRotate() {
+      rotateData = null;
+      thumbsEl.innerHTML = '';
+      contentEl.style.display = 'none';
+      dropEl.style.display = '';
+    }
+
+    function rotateAll(deg) {
+      if (!rotateData) return;
+      for (let i = 0; i < rotateData.rotations.length; i++) {
+        rotateData.rotations[i] = (rotateData.rotations[i] + deg + 360) % 360;
+      }
+      updateRotateVisuals();
+    }
+
+    function renderRotateThumbs() {
+      thumbsEl.innerHTML = '';
+      if (!rotateData) return;
+      const pc = rotateData.pdfData.pageCount;
+      for (let i = 1; i <= pc; i++) {
+        const pageNum = i;
+        const idx = i - 1;
+        const item = createThumbItem(pageNum, (canvas) => {
+          return rotateData.pdfData.pdfJsDoc.getPage(pageNum).then(page => renderThumbnail(page, canvas));
+        });
+        item.addEventListener('click', () => {
+          rotateData.rotations[idx] = (rotateData.rotations[idx] + 90) % 360;
+          updateRotateVisuals();
+        });
+        item.dataset.page = pageNum;
+        thumbsEl.appendChild(item);
+      }
+    }
+
+    function updateRotateVisuals() {
+      thumbsEl.querySelectorAll('.thumb-item').forEach(item => {
+        const idx = parseInt(item.dataset.page) - 1;
+        const deg = rotateData.rotations[idx];
+        const wrap = item._canvasWrap;
+        if (wrap) wrap.style.transform = 'rotate(' + deg + 'deg)';
+        const label = item._label;
+        if (label) {
+          const rotText = deg > 0 ? ' (' + deg + '\u00b0)' : '';
+          label.innerHTML = 'Page ' + (idx + 1) + (rotText ? '<span class="thumb-rotation">' + rotText + '</span>' : '');
+        }
+      });
+    }
+
+    async function doRotate() {
+      if (!rotateData) return;
+      showLoading('Applying rotations...');
+      downloadBtn.disabled = true;
+      try {
+        const newDoc = await PDFLib.PDFDocument.create();
+        const src = await PDFLib.PDFDocument.load(rotateData.pdfData.arrayBuffer);
+        const indices = Array.from({ length: src.getPageCount() }, (_, i) => i);
+        const pages = await newDoc.copyPages(src, indices);
+        pages.forEach((page, i) => {
+          const currentRotation = page.getRotation().angle;
+          page.setRotation(PDFLib.degrees(currentRotation + rotateData.rotations[i]));
+          newDoc.addPage(page);
+        });
+        const bytes = await newDoc.save();
+        const outName = rotateData.pdfData.name.replace(/\.pdf$/i, '') + '_rotated.pdf';
+        downloadBlob(new Blob([bytes], { type: 'application/pdf' }), outName);
+        showToast('Rotation applied!', 'success');
+      } catch (e) {
+        showToast('Rotation failed: ' + e.message, 'error');
+      }
+      downloadBtn.disabled = false;
+      hideLoading();
+    }
+  })();
+
+  // ===================== REMOVE PAGES TOOL =====================
+  (function() {
+    let removeData = null; // {pdfData, removed: Set}
+    const dropEl = document.getElementById('remove-drop');
+    const fileInput = document.getElementById('remove-file-input');
+    const contentEl = document.getElementById('remove-content');
+    const infoEl = document.getElementById('remove-info');
+    const thumbsEl = document.getElementById('remove-thumbs');
+    const statusEl = document.getElementById('remove-status');
+    const clearBtn = document.getElementById('remove-clear');
+    const downloadBtn = document.getElementById('remove-download');
+
+    setupDropZone(dropEl, fileInput, files => loadRemove(files[0]), false);
+    clearBtn.addEventListener('click', clearRemove);
+    downloadBtn.addEventListener('click', doRemove);
+
+    async function loadRemove(file) {
+      showLoading('Loading PDF...');
+      try {
+        const pdfData = await loadPdfFile(file);
+        removeData = { pdfData, removed: new Set() };
+        dropEl.style.display = 'none';
+        contentEl.style.display = '';
+        infoEl.textContent = pdfData.name + ' - ' + pdfData.pageCount + ' pages';
+        renderRemoveThumbs();
+        updateRemoveStatus();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+      hideLoading();
+    }
+
+    function clearRemove() {
+      removeData = null;
+      thumbsEl.innerHTML = '';
+      contentEl.style.display = 'none';
+      dropEl.style.display = '';
+    }
+
+    function renderRemoveThumbs() {
+      thumbsEl.innerHTML = '';
+      if (!removeData) return;
+      const pc = removeData.pdfData.pageCount;
+      for (let i = 1; i <= pc; i++) {
+        const pageNum = i;
+        const item = createThumbItem(pageNum, (canvas) => {
+          return removeData.pdfData.pdfJsDoc.getPage(pageNum).then(page => renderThumbnail(page, canvas));
+        });
+        item.addEventListener('click', () => {
+          if (removeData.removed.has(pageNum)) removeData.removed.delete(pageNum);
+          else removeData.removed.add(pageNum);
+          updateRemoveVisuals();
+          updateRemoveStatus();
+        });
+        item.dataset.page = pageNum;
+        thumbsEl.appendChild(item);
+      }
+    }
+
+    function updateRemoveVisuals() {
+      thumbsEl.querySelectorAll('.thumb-item').forEach(item => {
+        const p = parseInt(item.dataset.page);
+        item.classList.toggle('removed', removeData.removed.has(p));
+      });
+    }
+
+    function updateRemoveStatus() {
+      if (!removeData) return;
+      const total = removeData.pdfData.pageCount;
+      const keeping = total - removeData.removed.size;
+      statusEl.textContent = 'Keeping ' + keeping + ' of ' + total + ' pages';
+    }
+
+    async function doRemove() {
+      if (!removeData) return;
+      const total = removeData.pdfData.pageCount;
+      const keeping = total - removeData.removed.size;
+      if (keeping === 0) { showToast('Cannot remove all pages.', 'error'); return; }
+      showLoading('Removing pages...');
+      downloadBtn.disabled = true;
+      try {
+        const newDoc = await PDFLib.PDFDocument.create();
+        const src = await PDFLib.PDFDocument.load(removeData.pdfData.arrayBuffer);
+        const indices = [];
+        for (let i = 0; i < total; i++) {
+          if (!removeData.removed.has(i + 1)) indices.push(i);
+        }
+        const pages = await newDoc.copyPages(src, indices);
+        pages.forEach(p => newDoc.addPage(p));
+        const bytes = await newDoc.save();
+        const outName = removeData.pdfData.name.replace(/\.pdf$/i, '') + '_edited.pdf';
+        downloadBlob(new Blob([bytes], { type: 'application/pdf' }), outName);
+        showToast('Download ready!', 'success');
+      } catch (e) {
+        showToast('Failed: ' + e.message, 'error');
+      }
+      downloadBtn.disabled = false;
+      hideLoading();
+    }
+  })();
+
+})();
+</script>
+</body>
+</html>

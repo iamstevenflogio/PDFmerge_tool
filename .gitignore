@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+dist/
+build/
+*.spec
+*.exe
+.venv/
+frontend/libs/
+plan.md
+test_pdfs/
+.playwright-mcp/
